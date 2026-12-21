@@ -191,6 +191,15 @@ class App:
             self.save(self.config)
         self.wake.set()
 
+    def letter_color(self, key):
+        return None if key in self.config["plain_letters"] else icons.LETTERS.get(key)
+
+    def toggle_color(self, key):
+        plain = self.config["plain_letters"]
+        plain.remove(key) if key in plain else plain.append(key)
+        self.save(self.config)
+        self.wake.set()
+
     def toggle_autostart(self):
         try:
             settings.set_autostart(not settings.autostart_enabled())
@@ -207,6 +216,9 @@ class App:
             items = [MenuItem("Rename device...", lambda: self.rename(key)),
                      MenuItem("Hide device", lambda: self.hide(key)),
                      Menu.SEPARATOR]
+        if key in icons.LETTERS:
+            items.insert(1, MenuItem("Letters in mouse color", lambda: self.toggle_color(key),
+                                     checked=lambda _item: self.letter_color(key) is not None))
         items = [MenuItem("Check battery now", lambda: self.check_now(), default=True),
                  *items]             # default: a left click on the icon does it too
         return Menu(*items, MenuItem(
@@ -234,7 +246,8 @@ class App:
             self.show(key, device.tooltip(self.name(device)), dict(
                 percent=r.percent, charging=r.charging, connected=r.connected,
                 text=self.center_text(device), kind=device.kind, size=size, light=light,
-                low=self.config["low"], critical=self.config["critical"]))
+                low=self.config["low"], critical=self.config["critical"],
+                color=self.letter_color(key)))
         if not wanted:                  # keep the menu, and so Quit, reachable
             self.show("", "Battery Tray - no devices", dict(
                 percent=None, text="-", size=size, light=light))

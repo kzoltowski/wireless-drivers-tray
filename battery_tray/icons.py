@@ -18,6 +18,17 @@ BREATH_FRAMES = 24
 BREATH_SECONDS = 3.0
 
 
+# The owner's mice. Pulsar and ATK: measured from product photos. Vaxee: estimated.
+LETTERS = {
+    "pulsar-xlite": (140, 152, 154),    # "Rock" grey
+    "pulsar-x3": (184, 176, 132),       # "Desert"
+    "atk-f1": (166, 184, 236),          # "Pearl Blue"
+    "atk-z1": (255, 255, 255),
+    "vaxee": (52, 152, 226),
+    "razer-dav3pro": (16, 16, 16),
+}
+
+
 def ring_color(percent, charging, low, critical, ink):
     if charging:
         return GREEN
@@ -73,23 +84,25 @@ def _symbol(d, s, kind, fill):
 
 
 def render(percent, charging=False, connected=True, *, text="", kind="", size=16,
-           light=False, low=30, critical=15, opacity=1.0):
-    """One tray icon. `text` goes inside the ring, or else the symbol for `kind`."""
+           light=False, low=30, critical=15, opacity=1.0, color=None):
+    """One tray icon. `text` goes inside the ring, or else the symbol for `kind`.
+
+    An offline device keeps its ring; only its text or symbol is dimmed. `color` is the
+    colour of the text, instead of white or black.
+    """
     s = size * SCALE
     ink = (0, 0, 0) if light else (255, 255, 255)
     img = Image.new("RGBA", (s, s))
     d = ImageDraw.Draw(img)
     width = round(s * RING)
     box = [0, 0, s - 1, s - 1]
-    active = connected and percent is not None
     grey = (110, 110, 110) if light else (150, 150, 150)
-    if not active:
+    if percent is None:                 # never read: an empty ring
         d.ellipse(box, outline=grey + (170,), width=width)
-        center = grey + (255,)
     else:
-        color = ring_color(percent, charging, low, critical, ink)
+        arc = ring_color(percent, charging, low, critical, ink)
         d.ellipse(box, outline=ink + (65,), width=width)
-        fill = color + (round(255 * opacity),)
+        fill = arc + (round(255 * opacity),)
         if percent >= 100:
             d.ellipse(box, outline=fill, width=width)
         else:                           # even 0 % keeps a sliver, so its red shows
@@ -99,7 +112,15 @@ def render(percent, charging=False, connected=True, *, text="", kind="", size=16
             for angle in (math.radians(-90), math.radians(end)):
                 x, y = s / 2 + r * math.cos(angle), s / 2 + r * math.sin(angle)
                 d.ellipse([x - cap, y - cap, x + cap, y + cap], fill=fill)
-        center = ink + (255,)
+    if color is None:
+        center = (ink if connected else grey) + (255,)
+    else:
+        center = color + (255 if connected else 170,)
+        if abs(sum(color) - sum(ink)) > 600:    # black on a dark taskbar, or white on a light one
+            inset = width * 2
+            d.ellipse([inset, inset, s - 1 - inset, s - 1 - inset],
+                      fill=ink + (190 if connected else 110,))
+            center = color + (255,)
     if text:
         _text(d, s, text, center)
     else:

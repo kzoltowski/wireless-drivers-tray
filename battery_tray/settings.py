@@ -14,8 +14,8 @@ log = logging.getLogger(__name__)
 FOLDER = Path(os.environ["APPDATA"]) / "MyBatteryTray"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NAME = "MyBatteryTray"
-DEFAULTS = {"poll_seconds": 120, "low": 30, "critical": 15, "center": "label",
-            "names": {}, "hidden": []}
+DEFAULTS = {"poll_seconds": 60, "low": 30, "critical": 15, "center": "label",
+            "names": {}, "hidden": [], "plain_letters": []}
 
 
 def _load(name):

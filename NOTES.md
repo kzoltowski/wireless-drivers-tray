@@ -143,6 +143,15 @@ Windows remembers an icon's place by program path and icon id (`uID`). The usual
 So the app only keeps its ids stable, and the user drags an icon out once.
 `Shell_NotifyIconGetRect` returns 0 for an icon on the taskbar and 1 for one in the ^ menu.
 
+## Waking up
+`movement.py` learns from Windows' raw input which mouse moved, and `poller.py` then reads it. It
+never touches the device. Checked with the Z1: events carry the dongle's own path, no measurable CPU.
+Polling every few seconds did not keep the mice awake (they still went silent), so 60 s is safe.
+
+## Letter colours
+Pulsar "Rock" and "Desert" and ATK "Pearl Blue" were measured from MaxGaming's product photos and
+lightened a little for the dark taskbar. The Vaxee blue is an estimate: no photo was found.
+
 ## Building
 PyInstaller needs an environment with a short path (this folder's own `.venv` is too deep):
 `python -m PyInstaller --onefile --windowed --name MyBatteryTray --hidden-import pystray._win32

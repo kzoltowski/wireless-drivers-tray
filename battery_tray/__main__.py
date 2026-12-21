@@ -4,7 +4,7 @@ import logging
 import sys
 from logging.handlers import RotatingFileHandler
 
-from . import settings
+from . import movement, settings
 from .poller import Poller
 from .providers import PROVIDERS
 
@@ -54,6 +54,7 @@ def main():
     poller = Poller(providers, changed, config["poll_seconds"], settings.load_last())
     app.check_now = poller.check_now
     poller.start()
+    movement.watch(poller.moved)
     try:
         app.run()
     except Exception:
