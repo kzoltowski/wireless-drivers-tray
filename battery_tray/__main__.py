@@ -33,6 +33,7 @@ def main():
         return
     app = App(center=args.center)
     poller = Poller(providers, app.update)
+    app.check_now = poller.check_now
     poller.start()
     try:
         app.run()

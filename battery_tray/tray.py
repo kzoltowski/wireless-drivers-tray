@@ -158,9 +158,10 @@ class App:
     Only the thread in run() draws; menu callbacks and the poller change state and wake it.
     """
 
-    def __init__(self, devices=(), center="label", low=30, critical=15):
+    def __init__(self, devices=(), center="label", low=30, critical=15, check_now=None):
         self.devices = {d.key: d for d in devices}
         self.center, self.low, self.critical = center, low, critical
+        self.check_now = check_now or (lambda: None)
         self.names = {}                 # key -> name chosen by the user
         self.hidden = set()
         self.wake = threading.Event()
@@ -197,6 +198,8 @@ class App:
             items = [MenuItem("Rename device...", lambda: self.rename(key)),
                      MenuItem("Hide device", lambda: self.hide(key)),
                      Menu.SEPARATOR]
+        items = [MenuItem("Check battery now", lambda: self.check_now(), default=True),
+                 *items]             # default: a left click on the icon does it too
         # The autostart switch arrives with step 6; until then it is shown but disabled.
         return Menu(*items, MenuItem("Start with Windows", None, enabled=False),
                     MenuItem("Quit", lambda: self.quit()))

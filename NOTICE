@@ -4,6 +4,12 @@ This project contains code adapted from HaloBattery v1.18.0
 - battery_tray/tray.py: tray size detection, from halo/tray_dpi.py
 - battery_tray/providers/vaxee.py: Vaxee protocol, from providers/vaxee.py (itself ported from
   ryanlewis/mousebatt and stuffz/mouse-battery-monitor)
+- battery_tray/providers/compx.py: from providers/compx.py, pulsar.py and pulsar_models.py
+- battery_tray/providers/hyperx.py: from providers/hyperx_cloud3s.py
+- battery_tray/providers/razer.py: from providers/razer.py
+
+The SET_REPORT method for one ATK dongle in battery_tray/providers/compx.py follows
+sdparklab/Voltide (https://github.com/sdparklab/Voltide), MIT License, Copyright (c) 2026 Joko.
 
 MIT License
 

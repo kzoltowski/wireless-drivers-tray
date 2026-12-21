@@ -115,10 +115,19 @@ dongle, with the cable only for charging. Bluetooth is not used.
 - `main` reads Keychron's `3434:d030` ("1K Link") with feature report `51` command `06` on the same
   page `008c`: bytes 4-7 = paired device's vendor and product id, 11 = level, 12 = charging. Same
   product id, page and report number as this dongle, so it is a documented candidate, but
-  unconfirmed on a Lemokey or on any keyboard. Not sent yet; needs the owner's OK.
+  unconfirmed on a Lemokey or on any keyboard.
 - `tools/hid_listen.py` only listens. Result: the dongle sent nothing in 10 minutes, while
   the owner pressed the battery key and switched the keyboard off and on. So the level must be
   asked for.
+
+- **Sent 2026-12-21**, `51 06` with the owner's go-ahead for all devices: the dongle accepts it and
+  sends input report `54 e4 00`. In Keychron's web launcher `e4 01` means "answer ready" and
+  `e4 00` "no answer from the device". So far no level has come back.
+
+## First readings, 2026-12-21
+- HyperX: `0c 02 03 01 00 06 12 0e 7c` = 18 %; charging command answers 0.
+- Pulsar Xlite: model answer 87/116, power `08 04 .. 02 64 00 10 1e` = 100 %, 4126 mV.
+- Unconfirmed: Pulsar X3, both ATK mice and Lemokey gave no answer; Razer not plugged in.
 
 ## Icon rendering and polling
 - `halo/icons.py` `render()`: 64-unit canvas at 4x supersampling, dim full ring as the track,

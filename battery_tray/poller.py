@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 
 class Poller:
-    """Calls on_change(devices) after each round. One failing device or provider is logged
+    """Calls on_change(devices) whenever a device was read. One failing device or provider is logged
     and shown as offline; the others carry on."""
 
     def __init__(self, providers, on_change, interval=180):
@@ -19,19 +19,28 @@ class Poller:
         self.on_change = on_change
         self.interval = interval
         self.devices = {}               # key -> Device, kept after it is unplugged
-        self._stop = threading.Event()
+        self._stop = False
+        self._wake = threading.Event()
 
     def start(self):
         threading.Thread(target=self._run, name="poller", daemon=True).start()
 
     def stop(self):
-        self._stop.set()
+        self._stop = True
+        self._wake.set()
+
+    def check_now(self):
+        self._wake.set()
 
     def _run(self):
-        while not self._stop.is_set():
+        while not self._stop:
+            self._wake.clear()
             self.poll()
+            self._wake.wait(self.interval)
+
+    def _changed(self):
+        if self.on_change:
             self.on_change(list(self.devices.values()))
-            self._stop.wait(self.interval)
 
     def poll(self):
         answered = set()
@@ -60,7 +69,9 @@ class Poller:
                     answered.add(item.key)
                     self.devices[item.key] = replace(
                         self.devices[item.key], reading=reading, last_seen=datetime.now())
+                    self._changed()     # show it now; sleeping devices take longer
         for key, device in self.devices.items():
             if key not in answered:     # keep the last level, greyed
                 self.devices[key] = replace(device, reading=replace(
                     device.reading, connected=False, charging=False))
+        self._changed()
