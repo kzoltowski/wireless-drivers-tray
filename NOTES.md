@@ -112,7 +112,9 @@ dongle, with the cable only for charging. Bluetooth is not used.
   page `008c`: bytes 4-7 = paired device's vendor and product id, 11 = level, 12 = charging. Same
   product id, page and report number as this dongle, so it is a documented candidate, but
   unconfirmed on a Lemokey or on any keyboard. Not sent yet; needs the owner's OK.
-- `tools/hid_listen.py` only listens. Idle result: nothing in 5 s.
+- `tools/hid_listen.py` only listens. Result: the dongle sent nothing in 10 minutes, while
+  the owner pressed the battery key and switched the keyboard off and on. So the level must be
+  asked for.
 
 ## Icon rendering and polling
 - `halo/icons.py` `render()`: 64-unit canvas at 4x supersampling, dim full ring as the track,

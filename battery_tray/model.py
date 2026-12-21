@@ -10,7 +10,7 @@ class BatteryReading:
     connected: bool = True   # False = asleep, off or unplugged
 
 
-@dataclass
+@dataclass(frozen=True)
 class Device:
     key: str                 # stable id, one tray icon per key
     name: str
@@ -19,9 +19,9 @@ class Device:
     reading: BatteryReading
     last_seen: datetime | None = None
 
-    def tooltip(self) -> str:
+    def tooltip(self, name) -> str:
         r = self.reading
-        text = f"{self.name} - " + ("unknown" if r.percent is None else f"{r.percent}%")
+        text = f"{name} - " + ("unknown" if r.percent is None else f"{r.percent}%")
         if r.connected:
             return text + (" (charging)" if r.charging else "")
         if self.last_seen:

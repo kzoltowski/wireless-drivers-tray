@@ -2,6 +2,8 @@ This project contains code adapted from HaloBattery v1.18.0
 (https://github.com/HeyOkay/HaloBattery), used under the MIT License:
 - battery_tray/icons.py: ring rendering, from halo/icons.py
 - battery_tray/tray.py: tray size detection, from halo/tray_dpi.py
+- battery_tray/providers/vaxee.py: Vaxee protocol, from providers/vaxee.py (itself ported from
+  ryanlewis/mousebatt and stuffz/mouse-battery-monitor)
 
 MIT License
 

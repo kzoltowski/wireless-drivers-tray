@@ -155,24 +155,33 @@ def ask_name(current, done):
 class App:
     """Keeps the tray in step with a list of devices.
 
-    Only the thread in run() draws; menu callbacks change state and wake it.
+    Only the thread in run() draws; menu callbacks and the poller change state and wake it.
     """
 
-    def __init__(self, devices, center="label", low=30, critical=15):
+    def __init__(self, devices=(), center="label", low=30, critical=15):
         self.devices = {d.key: d for d in devices}
         self.center, self.low, self.critical = center, low, critical
+        self.names = {}                 # key -> name chosen by the user
         self.hidden = set()
         self.wake = threading.Event()
         self.quitting = False
         self.icons = {}
         self.drawn = {}                 # key -> what its frames were rendered from
 
+    def update(self, devices):
+        """Replace the devices; called by the poller's thread."""
+        self.devices = {d.key: d for d in devices}
+        self.wake.set()
+
+    def name(self, device):
+        return self.names.get(device.key, device.name)
+
     # ---- menu actions, called on an icon's own thread
     def rename(self, key):
         def done(name):
-            self.devices[key].name = name
+            self.names[key] = name
             self.wake.set()
-        ask_name(self.devices[key].name, done)
+        ask_name(self.name(self.devices[key]), done)
 
     def hide(self, key):
         self.hidden.add(key)
@@ -208,12 +217,12 @@ class App:
             self.drawn.pop(key, None)
         for key, device in wanted.items():
             r = device.reading
-            self.show(key, device.tooltip(), dict(
+            self.show(key, device.tooltip(self.name(device)), dict(
                 percent=r.percent, charging=r.charging, connected=r.connected,
                 text=self.center_text(device), kind=device.kind, size=size, light=light,
                 low=self.low, critical=self.critical))
         if not wanted:                  # keep the menu, and so Quit, reachable
-            self.show("", "Battery Tray - no devices shown", dict(
+            self.show("", "Battery Tray - no devices", dict(
                 percent=None, text="-", size=size, light=light))
 
     def show(self, key, tooltip, look):
