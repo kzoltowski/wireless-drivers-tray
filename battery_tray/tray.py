@@ -60,13 +60,13 @@ def make_hicon(image):
 class TrayIcon(pystray.Icon):
     """pystray icon with a stable id, and frames at the exact tray size.
 
-    pystray loads icons at 32 px and lets Windows rescale them, and uses a random id, so
-    Windows would forget where the user placed each icon.
+    pystray loads icons at 32 px and lets Windows rescale them. It also passes the id under a
+    wrong field name (hID), so every icon gets id 0 and Windows forgets where the user put it.
     """
 
     def __init__(self, key, menu):
         # before super(): these are used by the methods overridden below
-        self._uid = zlib.crc32(key.encode()) or 1
+        self.uid = zlib.crc32(key.encode()) or 1
         self._lock = threading.RLock()
         self._frames = []
         # pystray insists on an image before showing; set_frames() supplies the real ones
@@ -74,9 +74,11 @@ class TrayIcon(pystray.Icon):
 
     def _message(self, code, flags, **kwargs):
         with self._lock:
-            win32.Shell_NotifyIcon(code, win32.NOTIFYICONDATAW(
+            done = win32.Shell_NotifyIcon(code, win32.NOTIFYICONDATAW(
                 cbSize=ctypes.sizeof(win32.NOTIFYICONDATAW), hWnd=self._hwnd,
-                hID=self._uid, uFlags=flags, **kwargs))
+                uID=self.uid, uFlags=flags, **kwargs))
+        if not done and code == win32.NIM_ADD:
+            raise OSError("Windows did not add the icon")   # App.show() tries again
 
     def _assert_icon_handle(self):
         pass                            # set_frames() owns the handles

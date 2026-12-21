@@ -131,10 +131,17 @@ dongle, with the cable only for charging. Bluetooth is not used.
   once awake. Vaxee went from 0 % to 10 % on its cable, charging flag 1.
 - HyperX charging: command 48 answers 1 on a cable from another charger. The tray sees it at the
   next check. The level stays at 18 % at first while bytes 7-8 (voltage) rise.
-- Which ATK mouse belongs to which dongle is still open. Command 10 may tell (both were asleep).
+- ATK: the owner confirmed that `1303` is the F1 V3 Ultimate+ and `1278` the Z1 Ultimate 2.0+.
 - Razer: reader written, never tested; its dongle was not plugged in.
 - Lemokey: left out. The dongle always answers "no answer from the device". The reader is in git
   history (commit 2b04b50).
+
+## Taskbar or ^ menu
+Windows remembers an icon's place by program path and icon id (`uID`). The usual switch,
+`IsPromoted` under `HKCU\Control Panel\NotifyIconSettings`, does not work on the owner's Windows
+(26H2, build 26300): `MigrationStatus` there says "Migration started" and no new icons are listed.
+So the app only keeps its ids stable, and the user drags an icon out once.
+`Shell_NotifyIconGetRect` returns 0 for an icon on the taskbar and 1 for one in the ^ menu.
 
 ## Building
 PyInstaller needs an environment with a short path (this folder's own `.venv` is too deep):

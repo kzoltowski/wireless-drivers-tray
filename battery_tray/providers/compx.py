@@ -46,8 +46,9 @@ MICE = (
           (19, 20, 102, 72, 73, 103)),
     Mouse("pulsar-xlite", "Pulsar Xlite CrazyLight", "XL", PULSAR, 0x3506, PULSAR_DONGLE,
           (17, 18, 116, 34, 71, 118)),
-    Mouse("atk-f1", "ATK F1 V3 Ultimate+", "F1", ATK, 0x12A7, 0x1278),
-    Mouse("atk-z1", "ATK Z1 Ultimate 2.0+", "Z1", ATK, 0x12B0, 0x1303),
+    # which dongle belongs to which mouse: tested by the owner, by switching one off
+    Mouse("atk-f1", "ATK F1 V3 Ultimate+", "F1", ATK, 0x12A7, 0x1303),
+    Mouse("atk-z1", "ATK Z1 Ultimate 2.0+", "Z1", ATK, 0x12B0, 0x1278),
 )
 
 
