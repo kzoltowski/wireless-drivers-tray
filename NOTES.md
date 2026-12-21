@@ -1,0 +1,102 @@
+# Notes: how HaloBattery reads my devices
+
+## Reference and licence
+
+`reference/` is a clone of https://github.com/HeyOkay/HaloBattery (git-ignored), checked
+out at **v1.18.0**, the last Python release.
+
+- **Up to v1.18.0: MIT.** Python. We may port code from here, with attribution in `NOTICE`
+  and in the ported file.
+- **v2.0.0 and later (`main`): GPL-3.0-only.** Rewritten in C#. Use it only to look up
+  facts (ids, byte offsets); do not port its code. Example:
+  `git -C reference show main:docs/protocols.md`
+
+Paths below are relative to `reference/` at v1.18.0 unless marked `main:`.
+
+## What is on this PC (from Windows PnP data, 2026-12-21; nothing was sent to a device)
+
+"Cable id" is what Windows remembers from when the device was last plugged in by cable.
+
+| Device | Receiver id | Cable id | Battery collection seen |
+| --- | --- | --- | --- |
+| Pulsar X3 CrazyLight Medium | `3710:5406` | `3710:3526` | `ff02:0002`, both |
+| Pulsar Xlite CrazyLight (size not reported) | `3710:5406` | `3710:3506` | `ff02:0002`, both |
+| ATK F1 V3 Ultimate+ | `373b:1278` or `373b:1303` | `373b:12a7` | `ff02:0002`, all |
+| ATK Z1 Ultimate 2.0+ | `373b:1278` or `373b:1303` | `373b:12b0` | `ff02:0002`, all |
+| Razer DeathAdder V3 Pro | `1532:00b7` (not plugged in now) | `1532:00b6` | feature report 0 |
+| Vaxee E1 Wireless | `3057:2001` (`3057:1002` seen earlier) | `3057:1010` | `ff05:0001`, `2001` and cable |
+| HyperX Cloud III S Wireless | `03f0:06be` (`03f0:05be` seen earlier, role unknown) | ? | several, interface 3 |
+| Lemokey L3 | `362d:d030` | `362d:0130` | receiver: only `008c:0001`; cable: `ff60:0061` |
+
+Two `3710:5406` dongles are plugged in at the same time.
+
+## Per device
+
+### Pulsar (both mice)
+- Code: `providers/pulsar.py`, `providers/compx.py`, `providers/pulsar_models.py`.
+  Docs: `docs/protocols.md`, "Pulsar mice on the 8K Dongle Gen.2".
+- Collection `ff02:0002`, 17-byte report `08`. Command `04` = power: level in byte 6, on-cable
+  flag in byte 7, millivolts in bytes 8-9 (big-endian), byte 16 = `0x55` minus the sum of the rest.
+- The dongle id is shared, so command `10` (read) asks for the model: customer id in byte 6
+  (87 = Pulsar), model id in byte 7. X3 CrazyLight Medium = 72, 73, 103; Xlite CrazyLight
+  Mini = 17, 18, 116, Medium = 34, 71, 118.
+- **Gap 1:** v1.18.0 keeps one reading per product id, so two identical dongles become one
+  icon. We must read every `5406` collection and tell the mice apart by model id.
+- **Gap 2:** cable ids `3506` and `3526` are in neither version. They expose the same
+  collection, so the same read is expected to work; untested.
+- `main:docs/protocols.md` says the level byte moves in 5 % steps and follows the charging
+  voltage while charging, on a related Pulsar mouse. Expect it to differ from Pulsar's software.
+
+### ATK (both mice)
+- Same frame as Pulsar: `providers/compx.py`, `providers/pulsar.py`.
+- None of these four ids is in v1.18.0. In `main`: `1278`, `12a7` and `12b0` are listed.
+- `1278` refuses a normal write; the same frame must go out as HID `SET_REPORT`
+  (`HidD_SetOutputReport`). Source named by HaloBattery: sdparklab/Voltide,
+  `ATKA9AiraddProvider.cs` (stated to be MIT; check before porting).
+- `main` reports that this dongle disappears while its mouse is on the cable.
+- **Gap:** `1303` ("dongle-M") is in neither version. It exposes the same set of collections as
+  `1278`, so the same read is a sound first test, but it is unconfirmed.
+- **Open:** which dongle belongs to which mouse. HaloBattery pairs `1278` with the F1 V3
+  Ultimate+; the USB serials here suggest the opposite. Those serials are not proven unique
+  (both Pulsar mice report the same one), so test it instead.
+
+### Razer DeathAdder V3 Pro
+- Code: `providers/razer.py`. Docs: `docs/protocols.md`, "Razer wireless mice (other OpenRazer models)".
+- 90-byte feature report, report id 0, transaction id `1f`. Class `07`, command `80` = level
+  (0-255), `84` = charging. Status `02` = OK, `04` = asleep or off.
+- Both ids are in the table; HaloBattery rates this group "likely", not hardware-tested.
+- Synapse shares the reply buffer: check that the class and command match, and retry.
+
+### Vaxee E1 Wireless
+- Code: `providers/vaxee.py`. Docs: `docs/protocols.md`, "VAXEE wireless mice (3057)".
+- Page `ff05`, 64-byte feature report `0e a5 <cmd> 01 01`. Command `0b` = level (byte 5 x 5 %),
+  `10` = charging. Confirmed upstream on an E1 Wireless through its receiver.
+- The level only has 5 % steps.
+
+### HyperX Cloud III S Wireless
+- Code: `providers/hyperx_cloud3s.py`. Docs: `docs/protocols.md`, "HyperX Cloud III S Wireless".
+- 64-byte output report `0c 02 03 01 00 <cmd>`. Command `06` = level, `48` = charging
+  (0 no, 1 charging, 2 full); value in byte 6 of the reply. The reply can arrive on another
+  collection of the same dongle, so read them all.
+- `06be` is confirmed on hardware in `main`.
+
+### Lemokey L3
+- Not in v1.18.0. `main` lists "Lemokey Link receiver keyboards" (`362d:d030`) as
+  **unverified**, using a request on `ff60:0061`.
+- **Gap:** this receiver has no `ff60:0061` collection, only `008c:0001`, so that method
+  cannot work here. `main` has a `008c` read for Keychron *mice*; nothing shows it applies to
+  this keyboard. Do not send it blindly.
+- Bluetooth: never paired with this PC, so untested. If the L3 has a Bluetooth mode, Windows may
+  expose a standard battery level, which would need no vendor protocol.
+- Next step if needed: capture what the vendor's configurator does with the receiver.
+
+## Icon rendering and polling
+- `halo/icons.py` `render()`: 64-unit canvas at 4x supersampling, dim full ring as the track,
+  arc clockwise from 12 o'clock with rounded ends, then a BOX downscale to the exact size.
+  Colours: amber (255,185,0), red (232,17,35), green (16,196,80), else white or black.
+- `halo/icons.py` `charging_frames()`: 90 frames over a 3 s sine cycle. Far fewer will do for us.
+- `halo/icons.py` `taskbar_is_light()`: registry value `SystemUsesLightTheme`.
+- `halo/tray_dpi.py`: takes the pixel size from the taskbar's DPI and loads an icon of exactly
+  that size. Needed for crisp icons at 100-200 %.
+- `halo/polling.py`: isolates providers from each other. Default interval is 60 s (ours: 2-5 min).
+- Most HaloBattery readers here open the handle for one read and close it; we do that for all.
