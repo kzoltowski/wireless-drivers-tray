@@ -45,7 +45,7 @@ def _font(size):
 
 def _text(d, s, text, fill):
     """Draw text centred by its ink, as large as the ring's inside allows."""
-    width, height = s * 0.66, s * 0.50
+    width, height = s * 0.594, s * 0.45
     x0, y0, x1, y1 = d.textbbox((0, 0), text, font=_font(s))
     size = int(s * min(width / (x1 - x0), height / (y1 - y0)))
     font = _font(size)
@@ -62,10 +62,11 @@ def _symbol(d, s, kind, fill):
         d.rounded_rectangle(box(.25, .48, .39, .72), s * .05, fill=fill)
         d.rounded_rectangle(box(.61, .48, .75, .72), s * .05, fill=fill)
     elif kind == "keyboard":
-        d.rounded_rectangle(box(.21, .33, .79, .67), s * .06, outline=fill, width=w)
-        d.rectangle(box(.36, .52, .64, .57), fill=fill)
-        for x in (.33, .47, .61):
-            d.rectangle(box(x, .42, x + .06, .47), fill=fill)
+        # on the 16-pixel grid, so it stays sharp at 100% scaling
+        p = s / 16
+        d.rounded_rectangle([3 * p, 5 * p, 13 * p - 1, 11 * p - 1], p, outline=fill, width=round(p))
+        for x0, x1, y in ((5, 6, 7), (7, 9, 7), (10, 11, 7), (6, 10, 9)):
+            d.rectangle([x0 * p, y * p, x1 * p - 1, (y + 1) * p - 1], fill=fill)
     else:
         d.rounded_rectangle(box(.33, .23, .67, .77), s * .17, outline=fill, width=w)
         d.rectangle(box(.465, .33, .535, .47), fill=fill)

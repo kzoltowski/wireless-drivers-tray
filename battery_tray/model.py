@@ -14,7 +14,7 @@ class BatteryReading:
 class Device:
     key: str                 # stable id, one tray icon per key
     name: str
-    label: str               # two characters shown inside the ring
+    label: str               # two characters inside the ring; empty = symbol for `kind`
     kind: str                # mouse / headset / keyboard
     reading: BatteryReading
     last_seen: datetime | None = None

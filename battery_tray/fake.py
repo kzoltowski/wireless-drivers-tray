@@ -14,6 +14,6 @@ def devices():
         Device("fake:da", "Razer DeathAdder V3 Pro", "DA", "mouse", R(54, connected=False),
                now - timedelta(hours=2, minutes=10)),
         Device("fake:e1", "Vaxee E1 Wireless", "E1", "mouse", R(45), now),
-        Device("fake:hx", "HyperX Cloud III S", "HX", "headset", R(100), now),
-        Device("fake:l3", "Lemokey L3", "L3", "keyboard", R(None, connected=False)),
+        Device("fake:hx", "HyperX Cloud III S", "", "headset", R(100), now),
+        Device("fake:l3", "Lemokey L3", "", "keyboard", R(None, connected=False)),
     ]

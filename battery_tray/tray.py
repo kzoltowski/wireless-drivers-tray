@@ -110,18 +110,46 @@ class TrayIcon(pystray.Icon):
                 log.debug("tooltip update: %s", e)
 
 
-def ask_name(current):
-    """Small rename dialog. Returns None when cancelled."""
-    import tkinter
-    from tkinter import simpledialog
-    root = tkinter.Tk()
-    root.withdraw()
-    root.attributes("-topmost", True)
-    try:
-        name = simpledialog.askstring("Rename device", "Name:", initialvalue=current, parent=root)
-    finally:
-        root.destroy()
-    return (name or "").strip() or None
+def ask_name(current, done):
+    """Show a small rename window; calls done(name) if a name was confirmed.
+
+    It gets a thread of its own: opened from the menu callback it would run inside the tray
+    icon's window procedure and never receive the keyboard.
+    """
+    def window():
+        import tkinter as tk
+        from tkinter import ttk
+        root = tk.Tk()
+        root.title("Rename device")
+        root.resizable(False, False)
+        root.attributes("-topmost", True)
+        value = tk.StringVar(root, current)
+
+        def confirm(_event=None):
+            name = value.get().strip()
+            root.destroy()
+            if name:
+                done(name)
+
+        frame = ttk.Frame(root, padding=12)
+        frame.grid()
+        entry = ttk.Entry(frame, textvariable=value, width=36)
+        entry.grid(columnspan=2, pady=(0, 10))
+        ttk.Button(frame, text="OK", command=confirm).grid(row=1, column=0)
+        ttk.Button(frame, text="Cancel", command=root.destroy).grid(row=1, column=1)
+        root.bind("<Return>", confirm)
+        root.bind("<Escape>", lambda _event: root.destroy())
+        root.eval("tk::PlaceWindow . center")
+
+        def focus():
+            root.lift()
+            root.focus_force()
+            entry.focus_set()
+            entry.select_range(0, "end")
+        root.after(50, focus)
+        root.mainloop()
+
+    threading.Thread(target=window, daemon=True).start()
 
 
 class App:
@@ -141,10 +169,10 @@ class App:
 
     # ---- menu actions, called on an icon's own thread
     def rename(self, key):
-        name = ask_name(self.devices[key].name)
-        if name:
+        def done(name):
             self.devices[key].name = name
             self.wake.set()
+        ask_name(self.devices[key].name, done)
 
     def hide(self, key):
         self.hidden.add(key)
