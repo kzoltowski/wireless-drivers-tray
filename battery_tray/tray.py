@@ -13,7 +13,7 @@ from PIL import Image
 from pystray import Menu, MenuItem
 from pystray._util import win32
 
-from . import icons
+from . import icons, settings
 
 log = logging.getLogger(__name__)
 
@@ -158,12 +158,10 @@ class App:
     Only the thread in run() draws; menu callbacks and the poller change state and wake it.
     """
 
-    def __init__(self, devices=(), center="label", low=30, critical=15, check_now=None):
-        self.devices = {d.key: d for d in devices}
-        self.center, self.low, self.critical = center, low, critical
-        self.check_now = check_now or (lambda: None)
-        self.names = {}                 # key -> name chosen by the user
-        self.hidden = set()
+    def __init__(self, config, save=lambda config: None):
+        self.config, self.save = config, save
+        self.devices = {}
+        self.check_now = lambda: None
         self.wake = threading.Event()
         self.quitting = False
         self.icons = {}
@@ -175,18 +173,27 @@ class App:
         self.wake.set()
 
     def name(self, device):
-        return self.names.get(device.key, device.name)
+        return self.config["names"].get(device.key, device.name)
 
     # ---- menu actions, called on an icon's own thread
     def rename(self, key):
         def done(name):
-            self.names[key] = name
+            self.config["names"][key] = name
+            self.save(self.config)
             self.wake.set()
         ask_name(self.name(self.devices[key]), done)
 
     def hide(self, key):
-        self.hidden.add(key)
+        if key not in self.config["hidden"]:
+            self.config["hidden"].append(key)
+            self.save(self.config)
         self.wake.set()
+
+    def toggle_autostart(self):
+        try:
+            settings.set_autostart(not settings.autostart_enabled())
+        except OSError:
+            log.exception("autostart not changed")
 
     def quit(self):
         self.quitting = True
@@ -200,21 +207,23 @@ class App:
                      Menu.SEPARATOR]
         items = [MenuItem("Check battery now", lambda: self.check_now(), default=True),
                  *items]             # default: a left click on the icon does it too
-        # The autostart switch arrives with step 6; until then it is shown but disabled.
-        return Menu(*items, MenuItem("Start with Windows", None, enabled=False),
+        return Menu(*items, MenuItem(
+            "Start with Windows", lambda: self.toggle_autostart(),
+            checked=lambda _item: settings.autostart_enabled(),
+            enabled=settings.can_autostart()),
                     MenuItem("Quit", lambda: self.quit()))
 
     # ---- drawing
     def center_text(self, device):
-        if self.center == "label":
+        if self.config["center"] == "label":
             return device.label
-        if self.center == "percent":
+        if self.config["center"] == "percent":
             return "?" if device.reading.percent is None else str(device.reading.percent)
         return ""
 
     def refresh(self):
         size, light = tray_icon_size(), taskbar_is_light()
-        wanted = {k: d for k, d in self.devices.items() if k not in self.hidden}
+        wanted = {k: d for k, d in self.devices.items() if k not in self.config["hidden"]}
         for key in [k for k in self.icons if k not in wanted and (k or wanted)]:
             self.icons.pop(key).stop()
             self.drawn.pop(key, None)
@@ -223,7 +232,7 @@ class App:
             self.show(key, device.tooltip(self.name(device)), dict(
                 percent=r.percent, charging=r.charging, connected=r.connected,
                 text=self.center_text(device), kind=device.kind, size=size, light=light,
-                low=self.low, critical=self.critical))
+                low=self.config["low"], critical=self.config["critical"]))
         if not wanted:                  # keep the menu, and so Quit, reachable
             self.show("", "Battery Tray - no devices", dict(
                 percent=None, text="-", size=size, light=light))
@@ -238,9 +247,14 @@ class App:
                              for i in range(count)])
             self.drawn[key] = look
         icon.set_tooltip(tooltip)
-        if not icon.visible and not getattr(icon, "started", False):
-            icon.started = True
+        if not hasattr(icon, "started"):
+            icon.started = time.monotonic()
             icon.run_detached()
+        elif not icon.visible and time.monotonic() - icon.started > 5:
+            try:                        # the taskbar was not ready, as can happen at sign-in
+                icon.visible = True
+            except OSError as e:
+                log.debug("icon not added yet: %s", e)
 
     @staticmethod
     def animated(look):

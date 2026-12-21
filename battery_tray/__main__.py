@@ -1,42 +1,64 @@
 import argparse
 import ctypes
 import logging
+import sys
+from logging.handlers import RotatingFileHandler
 
+from . import settings
 from .poller import Poller
 from .providers import PROVIDERS
 
 
 def main():
     parser = argparse.ArgumentParser(prog="battery_tray")
-    parser.add_argument("--center", choices=("label", "percent", "symbol"), default="label",
-                        help="what to draw inside the ring")
     parser.add_argument("--fake", action="store_true", help="show made-up devices")
     parser.add_argument("--diag", action="store_true",
                         help="read every device once, print the raw replies and exit")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.DEBUG if args.diag else logging.INFO,
-                        format="%(message)s" if args.diag else "%(asctime)s %(message)s")
     providers = [provider() for provider in PROVIDERS]
     if args.diag:
-        poller = Poller(providers, None)
+        logging.basicConfig(level=logging.DEBUG, format="%(message)s", stream=sys.stdout)
+        poller = Poller(providers)
         poller.poll()
         if not poller.devices:
             print("No supported device found.")
         return
 
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW(None, False, "MyBatteryTray")     # held until the process ends
+    if ctypes.get_last_error() == 183:                      # ERROR_ALREADY_EXISTS
+        return
+
+    settings.FOLDER.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
+                        handlers=[RotatingFileHandler(settings.FOLDER / "log.txt", maxBytes=200_000,
+                                                      backupCount=1, encoding="utf-8")])
+    log = logging.getLogger(__name__)
+    log.info("started")
+
     # Per-monitor DPI awareness, before any window exists: otherwise Windows reports 96 DPI
     ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     from .tray import App
+    config = settings.load_config()
+    app = App(config, settings.save_config)
     if args.fake:
         from .fake import devices
-        App(devices(), center=args.center).run()
+        app.update(devices())
+        app.run()
         return
-    app = App(center=args.center)
-    poller = Poller(providers, app.update)
+
+    def changed(devices):
+        app.update(devices)
+        settings.save_last(devices)
+
+    poller = Poller(providers, changed, config["poll_seconds"], settings.load_last())
     app.check_now = poller.check_now
     poller.start()
     try:
         app.run()
+    except Exception:
+        log.exception("stopped by an error")
+        raise
     finally:
         poller.stop()
 

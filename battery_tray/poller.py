@@ -14,10 +14,11 @@ class Poller:
     """Calls on_change(devices) whenever a device was read. One failing device or provider is logged
     and shown as offline; the others carry on."""
 
-    def __init__(self, providers, on_change, interval=180):
+    def __init__(self, providers, on_change=None, interval=120, last=None):
         self.providers = providers
         self.on_change = on_change
         self.interval = interval
+        self.last = last or {}          # key -> (reading, time) from the previous run
         self.devices = {}               # key -> Device, kept after it is unplugged
         self._stop = False
         self._wake = threading.Event()
@@ -63,8 +64,9 @@ class Poller:
                     reading = NO_ANSWER
                 log.debug("  -> %s", reading)
                 if item.key not in self.devices:
-                    self.devices[item.key] = Device(item.key, item.name, item.label, item.kind,
-                                                    NO_ANSWER)
+                    self.devices[item.key] = Device(
+                        item.key, item.name, item.label, item.kind,
+                        *self.last.get(item.key, (NO_ANSWER, None)))
                 if reading.connected:
                     answered.add(item.key)
                     self.devices[item.key] = replace(

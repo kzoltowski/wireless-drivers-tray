@@ -116,7 +116,7 @@ dongle, with the cable only for charging. Bluetooth is not used.
   page `008c`: bytes 4-7 = paired device's vendor and product id, 11 = level, 12 = charging. Same
   product id, page and report number as this dongle, so it is a documented candidate, but
   unconfirmed on a Lemokey or on any keyboard.
-- `tools/hid_listen.py` only listens. Result: the dongle sent nothing in 10 minutes, while
+- A passive listener (removed since). Result: the dongle sent nothing in 10 minutes, while
   the owner pressed the battery key and switched the keyboard off and on. So the level must be
   asked for.
 
@@ -127,7 +127,21 @@ dongle, with the cable only for charging. Bluetooth is not used.
 ## First readings, 2026-12-21
 - HyperX: `0c 02 03 01 00 06 12 0e 7c` = 18 %; charging command answers 0.
 - Pulsar Xlite: model answer 87/116, power `08 04 .. 02 64 00 10 1e` = 100 %, 4126 mV.
-- Unconfirmed: Pulsar X3, both ATK mice and Lemokey gave no answer; Razer not plugged in.
+- Pulsar X3 30 %, dongle `1278` 95 %, dongle `1303` 80 % (`08 04 .. 02 50 00 10 3e`), all answered
+  once awake. Vaxee went from 0 % to 10 % on its cable, charging flag 1.
+- HyperX charging: command 48 answers 1 on a cable from another charger. The tray sees it at the
+  next check. The level stays at 18 % at first while bytes 7-8 (voltage) rise.
+- Which ATK mouse belongs to which dongle is still open. Command 10 may tell (both were asleep).
+- Razer: reader written, never tested; its dongle was not plugged in.
+- Lemokey: left out. The dongle always answers "no answer from the device". The reader is in git
+  history (commit 2b04b50).
+
+## Building
+PyInstaller needs an environment with a short path (this folder's own `.venv` is too deep):
+`python -m PyInstaller --onefile --windowed --name MyBatteryTray --hidden-import pystray._win32
+run.pyw`, then `python tools/install.py`. Settings, last levels and the log live in
+`%APPDATA%\MyBatteryTray`. To show a hidden device again, remove it from `hidden` in config.json
+and restart the app.
 
 ## Icon rendering and polling
 - `halo/icons.py` `render()`: 64-unit canvas at 4x supersampling, dim full ring as the track,

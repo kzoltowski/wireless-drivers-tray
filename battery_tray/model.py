@@ -25,5 +25,6 @@ class Device:
         if r.connected:
             return text + (" (charging)" if r.charging else "")
         if self.last_seen:
-            text += f", last seen {self.last_seen:%H:%M}"
+            today = self.last_seen.date() == datetime.now().date()
+            text += f", last seen {self.last_seen:{'%H:%M' if today else '%d %b %H:%M'}}"
         return text
