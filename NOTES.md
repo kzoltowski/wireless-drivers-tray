@@ -141,7 +141,8 @@ The usual switch, `IsPromoted` under `HKCU\Control Panel\NotifyIconSettings`, do
 owner's Windows (26H2, build 26300): `MigrationStatus` there says "Migration started" and new icons
 are not listed. So the user has to drag each icon out of the ^ menu once.
 With only a stable `uID`, places were not kept over restarts (tested). Icons now carry a GUID made
-from the program path and device key. Whether a dragged icon then stays is still to be confirmed.
+from the program path and device key. Icons dragged out then stayed over a
+reinstall and two restarts, one after a kill (tested 2026-12-21).
 `Shell_NotifyIconGetRect` returns 0 for an icon on the taskbar and 1 for one in the ^ menu.
 
 ## Waking up
