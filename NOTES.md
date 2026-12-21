@@ -83,6 +83,10 @@ dongle, with the cable only for charging. Bluetooth is not used.
 - Page `ff05`, 64-byte feature report `0e a5 <cmd> 01 01`. Command `0b` = level (byte 5 x 5 %),
   `10` = charging. Confirmed upstream on an E1 Wireless through its receiver.
 - The level only has 5 % steps.
+- **Tested here, 2026-12-21**, dongle `2001`: `0e a5 0b 01 01 00 66 0d ...` = 0 %, not charging.
+  Bytes 6-7 look like millivolts, little-endian (3430 mV, nearly empty); that is our inference.
+  A higher level and the charging flag are not confirmed yet.
+- While the mouse was off or asleep the dongle answered with an all-zero report.
 
 ### HyperX Cloud III S Wireless
 - Code: `providers/hyperx_cloud3s.py`. Docs: `docs/protocols.md`, "HyperX Cloud III S Wireless".

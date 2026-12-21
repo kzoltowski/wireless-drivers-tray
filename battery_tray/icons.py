@@ -92,7 +92,7 @@ def render(percent, charging=False, connected=True, *, text="", kind="", size=16
         fill = color + (round(255 * opacity),)
         if percent >= 100:
             d.ellipse(box, outline=fill, width=width)
-        elif percent > 0:
+        else:                           # even 0 % keeps a sliver, so its red shows
             end = -90 + 3.6 * max(percent, 3)
             d.arc(box, -90, end, fill=fill, width=width)
             r, cap = (s - width) / 2, width / 2
