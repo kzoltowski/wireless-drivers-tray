@@ -20,7 +20,7 @@ Paths below are relative to `reference/` at v1.18.0 unless marked `main:`.
 | Device | Receiver id | Cable id | Battery collection seen |
 | --- | --- | --- | --- |
 | Pulsar X3 CrazyLight Medium | `3710:5406` | `3710:3526` | `ff02:0002`, both |
-| Pulsar Xlite CrazyLight (size not reported) | `3710:5406` | `3710:3506` | `ff02:0002`, both |
+| Pulsar Xlite CrazyLight Mini | `3710:5406` | `3710:3506` | `ff02:0002`, both |
 | ATK F1 V3 Ultimate+ | `373b:1278` or `373b:1303` | `373b:12a7` | `ff02:0002`, all |
 | ATK Z1 Ultimate 2.0+ | `373b:1278` or `373b:1303` | `373b:12b0` | `ff02:0002`, all |
 | Razer DeathAdder V3 Pro | `1532:00b7` (not plugged in now) | `1532:00b6` | feature report 0 |
@@ -29,6 +29,17 @@ Paths below are relative to `reference/` at v1.18.0 unless marked `main:`.
 | Lemokey L3 | `362d:d030` | `362d:0130` | receiver: only `008c:0001`; cable: `ff60:0061` |
 
 Two `3710:5406` dongles are plugged in at the same time.
+
+Confirmed by the owner: the models above are right. Everything is used through its 2.4 GHz
+dongle, with the cable only for charging. Bluetooth is not used.
+
+`tools/hid_dump.py` lists every collection with its report lengths. From the first run:
+- Both Pulsar dongles, `1278` and `1303` have `ff02:0002` with 17-byte input and output reports,
+  the size the CompX frame needs.
+- HyperX: `01c0:0001` is the only collection with 64-byte input and output reports, the size of its
+  request.
+- Vaxee: `ff05:0001` takes 64-byte feature reports, as expected.
+- Lemokey: `008c:0001` has 33-byte input/output and 1001-byte feature reports.
 
 ## Per device
 
@@ -86,9 +97,9 @@ Two `3710:5406` dongles are plugged in at the same time.
 - **Gap:** this receiver has no `ff60:0061` collection, only `008c:0001`, so that method
   cannot work here. `main` has a `008c` read for Keychron *mice*; nothing shows it applies to
   this keyboard. Do not send it blindly.
-- Bluetooth: never paired with this PC, so untested. If the L3 has a Bluetooth mode, Windows may
-  expose a standard battery level, which would need no vendor protocol.
-- Next step if needed: capture what the vendor's configurator does with the receiver.
+- Bluetooth is ruled out: the owner uses the dongle, and the cable while charging.
+- Next step: capture what Lemokey's configurator exchanges with the receiver, if it shows the
+  battery there at all.
 
 ## Icon rendering and polling
 - `halo/icons.py` `render()`: 64-unit canvas at 4x supersampling, dim full ring as the track,
