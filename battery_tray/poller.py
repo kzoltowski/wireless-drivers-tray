@@ -22,7 +22,7 @@ class Poller:
     """Calls on_change(devices) whenever a device was read. One failing device or provider is
     logged and shown as offline; the others carry on."""
 
-    def __init__(self, providers, on_change=None, interval=60, last=None):
+    def __init__(self, providers, on_change=None, interval=300, last=None):
         self.providers = providers
         self.on_change = on_change
         self.interval = interval

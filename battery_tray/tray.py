@@ -223,7 +223,8 @@ class App:
                      MenuItem("Hide device", lambda: self.hide(key)),
                      Menu.SEPARATOR]
         if key in icons.LETTERS:
-            items.insert(1, MenuItem("Letters in mouse color", lambda: self.toggle_color(key),
+            what = "Letters in mouse color" if self.devices[key].label else "Symbol in color"
+            items.insert(1, MenuItem(what, lambda: self.toggle_color(key),
                                      checked=lambda _item: self.letter_color(key) is not None))
         items = [MenuItem("Check battery now", lambda: self.check_now(), default=True),
                  *items]             # default: a left click on the icon does it too

@@ -18,7 +18,7 @@ BREATH_FRAMES = 24
 BREATH_SECONDS = 3.0
 
 
-# The owner's mice. Pulsar and ATK: measured from product photos. Vaxee: estimated.
+# The owner's devices. Pulsar and ATK: measured from product photos. Vaxee: estimated.
 LETTERS = {
     "pulsar-xlite": (140, 152, 154),    # "Rock" grey
     "pulsar-x3": (184, 176, 132),       # "Desert"
@@ -26,7 +26,9 @@ LETTERS = {
     "atk-z1": (255, 255, 255),
     "vaxee": (52, 152, 226),
     "razer-dav3pro": (16, 16, 16),
+    "hyperx": (16, 16, 16),             # with red ear cups
 }
+HYPERX_RED = (226, 24, 54)
 
 
 def ring_color(percent, charging, low, critical, ink):
@@ -64,14 +66,14 @@ def _text(d, s, text, fill):
     d.text(((s - x0 - x1) / 2, (s - y0 - y1) / 2), text, font=font, fill=fill)
 
 
-def _symbol(d, s, kind, fill):
+def _symbol(d, s, kind, fill, accent=None):
     def box(x0, y0, x1, y1):
         return [s * x0, s * y0, s * x1, s * y1]
     w = round(s * 0.075)
     if kind == "headset":
         d.arc(box(.27, .25, .73, .75), 180, 360, fill=fill, width=w)
-        d.rounded_rectangle(box(.25, .48, .39, .72), s * .05, fill=fill)
-        d.rounded_rectangle(box(.61, .48, .75, .72), s * .05, fill=fill)
+        d.rounded_rectangle(box(.25, .48, .39, .72), s * .05, fill=accent or fill)
+        d.rounded_rectangle(box(.61, .48, .75, .72), s * .05, fill=accent or fill)
     elif kind == "keyboard":
         # on the 16-pixel grid, so it stays sharp at 100% scaling
         p = s / 16
@@ -88,7 +90,7 @@ def render(percent, charging=False, connected=True, *, text="", kind="", size=16
     """One tray icon. `text` goes inside the ring, or else the symbol for `kind`.
 
     An offline device keeps its ring; only its text or symbol is dimmed. `color` is the
-    colour of the text, instead of white or black.
+    colour of the text or symbol, instead of white or black.
     """
     s = size * SCALE
     ink = (0, 0, 0) if light else (255, 255, 255)
@@ -124,5 +126,5 @@ def render(percent, charging=False, connected=True, *, text="", kind="", size=16
     if text:
         _text(d, s, text, center)
     else:
-        _symbol(d, s, kind, center)
+        _symbol(d, s, kind, center, color and HYPERX_RED + (255 if connected else 170,))
     return img.resize((size, size), Image.Resampling.BOX)
