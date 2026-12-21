@@ -1,0 +1,225 @@
+"""One tray icon per device, on top of pystray's Windows backend."""
+import ctypes
+import io
+import logging
+import threading
+import time
+import winreg
+import zlib
+from ctypes import wintypes
+
+import pystray
+from PIL import Image
+from pystray import Menu, MenuItem
+from pystray._util import win32
+
+from . import icons
+
+log = logging.getLogger(__name__)
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+user32.FindWindowW.restype = wintypes.HWND
+user32.GetDpiForWindow.argtypes = [wintypes.HWND]
+user32.CreateIconFromResourceEx.argtypes = [
+    ctypes.c_char_p, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD,
+    ctypes.c_int, ctypes.c_int, wintypes.UINT]
+user32.CreateIconFromResourceEx.restype = wintypes.HICON
+user32.DestroyIcon.argtypes = [wintypes.HICON]
+
+SM_CXSMICON = 49
+
+
+def taskbar_is_light():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+            return winreg.QueryValueEx(key, "SystemUsesLightTheme")[0] == 1
+    except OSError:
+        return False
+
+
+def tray_icon_size():
+    """Physical pixels of a tray icon at the taskbar's own scaling."""
+    taskbar = user32.FindWindowW("Shell_TrayWnd", None)
+    dpi = (user32.GetDpiForWindow(taskbar) if taskbar else 0) or 96
+    return user32.GetSystemMetricsForDpi(SM_CXSMICON, dpi) or 16
+
+
+def make_hicon(image):
+    """HICON with exactly the image's pixels. The caller destroys it."""
+    buf = io.BytesIO()
+    image.save(buf, format="ICO", sizes=[image.size], bitmap_format="bmp")
+    bits = buf.getvalue()[22:]          # skip the file header and its one entry
+    handle = user32.CreateIconFromResourceEx(bits, len(bits), True, 0x00030000, *image.size, 0)
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return handle
+
+
+class TrayIcon(pystray.Icon):
+    """pystray icon with a stable id, and frames at the exact tray size.
+
+    pystray loads icons at 32 px and lets Windows rescale them, and uses a random id, so
+    Windows would forget where the user placed each icon.
+    """
+
+    def __init__(self, key, menu):
+        # before super(): these are used by the methods overridden below
+        self._uid = zlib.crc32(key.encode()) or 1
+        self._lock = threading.RLock()
+        self._frames = []
+        # pystray insists on an image before showing; set_frames() supplies the real ones
+        super().__init__("MyBatteryTray", icon=Image.new("RGBA", (1, 1)), title="", menu=menu)
+
+    def _message(self, code, flags, **kwargs):
+        with self._lock:
+            win32.Shell_NotifyIcon(code, win32.NOTIFYICONDATAW(
+                cbSize=ctypes.sizeof(win32.NOTIFYICONDATAW), hWnd=self._hwnd,
+                hID=self._uid, uFlags=flags, **kwargs))
+
+    def _assert_icon_handle(self):
+        pass                            # set_frames() owns the handles
+
+    def _release_icon(self):
+        pass
+
+    def set_frames(self, images):
+        new = [make_hicon(image) for image in images]
+        with self._lock:
+            old, self._frames = self._frames, new
+            self.show_frame(0)
+            for handle in old:
+                user32.DestroyIcon(handle)
+
+    def show_frame(self, index):
+        with self._lock:
+            self._icon_handle = self._frames[index % len(self._frames)]
+            if self.visible:
+                try:
+                    self._message(win32.NIM_MODIFY, win32.NIF_ICON, hIcon=self._icon_handle)
+                except OSError as e:    # the taskbar is restarting; pystray re-adds the icon
+                    log.debug("icon update: %s", e)
+
+    def set_tooltip(self, text):
+        text = text[:127]
+        if text != self.title:
+            try:
+                self.title = text
+            except OSError as e:
+                log.debug("tooltip update: %s", e)
+
+
+def ask_name(current):
+    """Small rename dialog. Returns None when cancelled."""
+    import tkinter
+    from tkinter import simpledialog
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    try:
+        name = simpledialog.askstring("Rename device", "Name:", initialvalue=current, parent=root)
+    finally:
+        root.destroy()
+    return (name or "").strip() or None
+
+
+class App:
+    """Keeps the tray in step with a list of devices.
+
+    Only the thread in run() draws; menu callbacks change state and wake it.
+    """
+
+    def __init__(self, devices, center="label", low=30, critical=15):
+        self.devices = {d.key: d for d in devices}
+        self.center, self.low, self.critical = center, low, critical
+        self.hidden = set()
+        self.wake = threading.Event()
+        self.quitting = False
+        self.icons = {}
+        self.drawn = {}                 # key -> what its frames were rendered from
+
+    # ---- menu actions, called on an icon's own thread
+    def rename(self, key):
+        name = ask_name(self.devices[key].name)
+        if name:
+            self.devices[key].name = name
+            self.wake.set()
+
+    def hide(self, key):
+        self.hidden.add(key)
+        self.wake.set()
+
+    def quit(self):
+        self.quitting = True
+        self.wake.set()
+
+    def menu(self, key):
+        items = []
+        if key in self.devices:
+            items = [MenuItem("Rename device...", lambda: self.rename(key)),
+                     MenuItem("Hide device", lambda: self.hide(key)),
+                     Menu.SEPARATOR]
+        # The autostart switch arrives with step 6; until then it is shown but disabled.
+        return Menu(*items, MenuItem("Start with Windows", None, enabled=False),
+                    MenuItem("Quit", lambda: self.quit()))
+
+    # ---- drawing
+    def center_text(self, device):
+        if self.center == "label":
+            return device.label
+        if self.center == "percent":
+            return "?" if device.reading.percent is None else str(device.reading.percent)
+        return ""
+
+    def refresh(self):
+        size, light = tray_icon_size(), taskbar_is_light()
+        wanted = {k: d for k, d in self.devices.items() if k not in self.hidden}
+        for key in [k for k in self.icons if k not in wanted and (k or wanted)]:
+            self.icons.pop(key).stop()
+            self.drawn.pop(key, None)
+        for key, device in wanted.items():
+            r = device.reading
+            self.show(key, device.tooltip(), dict(
+                percent=r.percent, charging=r.charging, connected=r.connected,
+                text=self.center_text(device), kind=device.kind, size=size, light=light,
+                low=self.low, critical=self.critical))
+        if not wanted:                  # keep the menu, and so Quit, reachable
+            self.show("", "Battery Tray - no devices shown", dict(
+                percent=None, text="-", size=size, light=light))
+
+    def show(self, key, tooltip, look):
+        icon = self.icons.get(key)
+        if icon is None:
+            icon = self.icons[key] = TrayIcon(key or "none", self.menu(key))
+        if self.drawn.get(key) != look:
+            count = icons.BREATH_FRAMES if self.animated(look) else 1
+            icon.set_frames([icons.render(opacity=icons.breath(i / count), **look)
+                             for i in range(count)])
+            self.drawn[key] = look
+        icon.set_tooltip(tooltip)
+        if not icon.visible and not getattr(icon, "started", False):
+            icon.started = True
+            icon.run_detached()
+
+    @staticmethod
+    def animated(look):
+        return bool(look.get("charging") and look.get("connected") and look["percent"] is not None)
+
+    def run(self):
+        step = icons.BREATH_SECONDS / icons.BREATH_FRAMES
+        checked = 0.0
+        try:
+            while not self.quitting:
+                now = time.monotonic()
+                if self.wake.is_set() or now - checked > 2:     # also theme and scaling changes
+                    self.wake.clear()
+                    self.refresh()
+                    checked = now
+                breathing = [k for k, look in self.drawn.items() if self.animated(look)]
+                for key in breathing:
+                    self.icons[key].show_frame(int(now / step))
+                self.wake.wait(step if breathing else 2)
+        finally:
+            for icon in self.icons.values():
+                icon.stop()

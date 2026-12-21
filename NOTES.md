@@ -98,8 +98,21 @@ dongle, with the cable only for charging. Bluetooth is not used.
   cannot work here. `main` has a `008c` read for Keychron *mice*; nothing shows it applies to
   this keyboard. Do not send it blindly.
 - Bluetooth is ruled out: the owner uses the dongle, and the cable while charging.
-- Next step: capture what Lemokey's configurator exchanges with the receiver, if it shows the
-  battery there at all.
+- The keyboard's open QMK firmware (github.com/Keychron/qmk_firmware, branch
+  `wireless_playground`, commit 666862c, GPL, facts only), `keyboards/lemokey/common/`:
+  - The battery key (`BAT_LVL`) only starts an LED animation, and only on battery in a wireless
+    mode. No code there sends anything to the PC.
+  - On connecting, the keyboard sends its level to its wireless module (`wireless.c`,
+    `wireless_enter_connected`, module command `32`). Whether the module passes it to the
+    dongle is not visible: the module's firmware is closed.
+  - Over the cable, the raw HID commands have no battery query.
+- The dongle's descriptor on `008c:0001` has feature reports `51` (20 bytes), `52` (64), `53`
+  (1000), output `b2`, inputs `b1` and `54`.
+- `main` reads Keychron's `3434:d030` ("1K Link") with feature report `51` command `06` on the same
+  page `008c`: bytes 4-7 = paired device's vendor and product id, 11 = level, 12 = charging. Same
+  product id, page and report number as this dongle, so it is a documented candidate, but
+  unconfirmed on a Lemokey or on any keyboard. Not sent yet; needs the owner's OK.
+- `tools/hid_listen.py` only listens. Idle result: nothing in 5 s.
 
 ## Icon rendering and polling
 - `halo/icons.py` `render()`: 64-unit canvas at 4x supersampling, dim full ring as the track,
