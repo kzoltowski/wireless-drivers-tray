@@ -137,10 +137,11 @@ dongle, with the cable only for charging. Bluetooth is not used.
   history (commit 2b04b50).
 
 ## Taskbar or ^ menu
-Windows remembers an icon's place by program path and icon id (`uID`). The usual switch,
-`IsPromoted` under `HKCU\Control Panel\NotifyIconSettings`, does not work on the owner's Windows
-(26H2, build 26300): `MigrationStatus` there says "Migration started" and no new icons are listed.
-So the app only keeps its ids stable, and the user drags an icon out once.
+The usual switch, `IsPromoted` under `HKCU\Control Panel\NotifyIconSettings`, does not work on the
+owner's Windows (26H2, build 26300): `MigrationStatus` there says "Migration started" and new icons
+are not listed. So the user has to drag each icon out of the ^ menu once.
+With only a stable `uID`, places were not kept over restarts (tested). Icons now carry a GUID made
+from the program path and device key. Whether a dragged icon then stays is still to be confirmed.
 `Shell_NotifyIconGetRect` returns 0 for an icon on the taskbar and 1 for one in the ^ menu.
 
 ## Waking up

@@ -2,10 +2,11 @@
 import ctypes
 import io
 import logging
+import sys
 import threading
 import time
+import uuid
 import winreg
-import zlib
 from ctypes import wintypes
 
 import pystray
@@ -28,6 +29,7 @@ user32.CreateIconFromResourceEx.restype = wintypes.HICON
 user32.DestroyIcon.argtypes = [wintypes.HICON]
 
 SM_CXSMICON = 49
+NIF_GUID = 0x20
 
 
 def taskbar_is_light():
@@ -60,13 +62,15 @@ def make_hicon(image):
 class TrayIcon(pystray.Icon):
     """pystray icon with a stable id, and frames at the exact tray size.
 
-    pystray loads icons at 32 px and lets Windows rescale them. It also passes the id under a
-    wrong field name (hID), so every icon gets id 0 and Windows forgets where the user put it.
+    pystray loads icons at 32 px and lets Windows rescale them. It also gives every icon the
+    id 0, by a wrong field name (hID). We use a GUID, which Windows ties to the program's path,
+    so the path is part of it.
     """
 
     def __init__(self, key, menu):
         # before super(): these are used by the methods overridden below
-        self.uid = zlib.crc32(key.encode()) or 1
+        guid = uuid.uuid5(uuid.NAMESPACE_URL, f"MyBatteryTray|{sys.executable.lower()}|{key}")
+        self.guid = win32.NOTIFYICONDATAW.GUID.from_buffer_copy(guid.bytes_le)
         self._lock = threading.RLock()
         self._frames = []
         # pystray insists on an image before showing; set_frames() supplies the real ones
@@ -74,9 +78,11 @@ class TrayIcon(pystray.Icon):
 
     def _message(self, code, flags, **kwargs):
         with self._lock:
+            if code == win32.NIM_ADD:   # one left by a crash would block the new one
+                self._message(win32.NIM_DELETE, 0)
             done = win32.Shell_NotifyIcon(code, win32.NOTIFYICONDATAW(
                 cbSize=ctypes.sizeof(win32.NOTIFYICONDATAW), hWnd=self._hwnd,
-                uID=self.uid, uFlags=flags, **kwargs))
+                guidItem=self.guid, uFlags=flags | NIF_GUID, **kwargs))
         if not done and code == win32.NIM_ADD:
             raise OSError("Windows did not add the icon")   # App.show() tries again
 
