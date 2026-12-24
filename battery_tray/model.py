@@ -11,6 +11,26 @@ class BatteryReading:
 
 
 @dataclass(frozen=True)
+class Setting:
+    """One of a mouse's own settings, as read from the mouse. A bool value is an on/off switch."""
+    key: str
+    label: str
+    value: int | bool
+    choices: tuple[int, ...] = ()
+    names: tuple[str, ...] = ()     # what to call the choices, if not by their number
+    unit: str = ""
+    typed: bool = False             # too many choices for a list: a number can be typed
+    hint: str = ""
+
+    def text(self, value) -> str:
+        if isinstance(value, bool):
+            return "on" if value else "off"
+        if self.names and value in self.choices:
+            return self.names[self.choices.index(value)]
+        return f"{value}{self.unit}"
+
+
+@dataclass(frozen=True)
 class Device:
     key: str                 # stable id, one tray icon per key
     name: str

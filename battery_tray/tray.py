@@ -14,7 +14,7 @@ from PIL import Image
 from pystray import Menu, MenuItem
 from pystray._util import win32
 
-from . import icons, settings
+from . import icons, settings, settings_window
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +73,7 @@ class TrayIcon(pystray.Icon):
         self.guid = win32.NOTIFYICONDATAW.GUID.from_buffer_copy(guid.bytes_le)
         self._lock = threading.RLock()
         self._frames = []
+        self._added = False             # `visible` is set too late for show_frame()
         # pystray insists on an image before showing; set_frames() supplies the real ones
         super().__init__("MyBatteryTray", icon=Image.new("RGBA", (1, 1)), title="", menu=menu)
 
@@ -80,9 +81,13 @@ class TrayIcon(pystray.Icon):
         with self._lock:
             if code == win32.NIM_ADD:   # one left by a crash would block the new one
                 self._message(win32.NIM_DELETE, 0)
+            if flags & win32.NIF_ICON:  # the caller's may have been replaced and freed since
+                kwargs["hIcon"] = self._icon_handle
             done = win32.Shell_NotifyIcon(code, win32.NOTIFYICONDATAW(
                 cbSize=ctypes.sizeof(win32.NOTIFYICONDATAW), hWnd=self._hwnd,
                 guidItem=self.guid, uFlags=flags | NIF_GUID, **kwargs))
+            if code in (win32.NIM_ADD, win32.NIM_DELETE):
+                self._added = bool(done) and code == win32.NIM_ADD
         if not done and code == win32.NIM_ADD:
             raise OSError("Windows did not add the icon")   # App.show() tries again
 
@@ -103,7 +108,7 @@ class TrayIcon(pystray.Icon):
     def show_frame(self, index):
         with self._lock:
             self._icon_handle = self._frames[index % len(self._frames)]
-            if self.visible:
+            if self._added:
                 try:
                     self._message(win32.NIM_MODIFY, win32.NIF_ICON, hIcon=self._icon_handle)
                 except OSError as e:    # the taskbar is restarting; pystray re-adds the icon
@@ -119,11 +124,7 @@ class TrayIcon(pystray.Icon):
 
 
 def ask_name(current, done):
-    """Show a small rename window; calls done(name) if a name was confirmed.
-
-    It gets a thread of its own: opened from the menu callback it would run inside the tray
-    icon's window procedure and never receive the keyboard.
-    """
+    """Show a small rename window; calls done(name) if a name was confirmed."""
     def window():
         import tkinter as tk
         from tkinter import ttk
@@ -147,17 +148,16 @@ def ask_name(current, done):
         ttk.Button(frame, text="Cancel", command=root.destroy).grid(row=1, column=1)
         root.bind("<Return>", confirm)
         root.bind("<Escape>", lambda _event: root.destroy())
-        root.eval("tk::PlaceWindow . center")
+        settings_window.center(root)
 
         def focus():
-            root.lift()
             root.focus_force()
             entry.focus_set()
             entry.select_range(0, "end")
         root.after(50, focus)
         root.mainloop()
 
-    threading.Thread(target=window, daemon=True).start()
+    settings_window.in_own_thread(window)
 
 
 class App:
@@ -170,6 +170,9 @@ class App:
         self.config, self.save = config, save
         self.devices = {}
         self.check_now = lambda: None
+        self.configurable = frozenset()     # keys of the mice with a Settings window
+        self.configure = None               # Poller.configure
+        self.open_windows = set()
         self.wake = threading.Event()
         self.quitting = False
         self.icons = {}
@@ -190,6 +193,14 @@ class App:
             self.save(self.config)
             self.wake.set()
         ask_name(self.name(self.devices[key]), done)
+
+    def mouse_settings(self, key):
+        if key not in self.open_windows:
+            self.open_windows.add(key)
+            settings_window.show(
+                self.name(self.devices[key]),
+                lambda changes, done: self.configure(key, changes, done),
+                closed=lambda: self.open_windows.discard(key))
 
     def hide(self, key):
         if key not in self.config["hidden"]:
@@ -226,8 +237,9 @@ class App:
             what = "Letters in mouse color" if self.devices[key].label else "Symbol in color"
             items.insert(1, MenuItem(what, lambda: self.toggle_color(key),
                                      checked=lambda _item: self.letter_color(key) is not None))
-        items = [MenuItem("Check battery now", lambda: self.check_now(), default=True),
-                 *items]             # default: a left click on the icon does it too
+        items.insert(0, MenuItem("Update battery %", lambda: self.check_now()))
+        if key in self.configurable:    # default: bold, and a left click on the icon does it too
+            items.insert(0, MenuItem("Settings...", lambda: self.mouse_settings(key), default=True))
         return Menu(*items, MenuItem(
             "Start with Windows", lambda: self.toggle_autostart(),
             checked=lambda _item: settings.autostart_enabled(),

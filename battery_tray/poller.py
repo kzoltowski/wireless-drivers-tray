@@ -8,7 +8,7 @@ from dataclasses import replace
 from datetime import datetime
 
 from .model import Device
-from .providers.base import NO_ANSWER
+from .providers.base import NO_ANSWER, Unavailable
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +46,27 @@ class Poller:
         """A mouse moved; `path` is its device path. Called from another thread."""
         self._requests.put(path)
 
+    def configure(self, key, changes, done):
+        """Change (or with no changes only read) a mouse's own settings, on this thread, so it
+        never overlaps a battery check. Calls done(list of Setting, or an error text)."""
+        self._requests.put(lambda: done(self._configure(key, changes)))
+
+    def _configure(self, key, changes):
+        if key not in self.found:
+            return "The mouse is not plugged in."
+        provider, item = self.found[key]
+        try:
+            settings = provider.settings(item, changes)
+        except Unavailable as e:
+            log.warning("%s: settings: %s", item.name, e)
+            return str(e)
+        except Exception:
+            log.exception("%s: settings failed", item.name)
+            return "Something went wrong. Details are in log.txt."
+        log.info("%s: %s%s", item.name, f"asked for {changes}, now " if changes else "",
+                 {s.key: s.value for s in settings})
+        return settings
+
     def _run(self):
         due = 0
         while True:
@@ -58,6 +79,8 @@ class Poller:
             if request is CHECK_ALL:
                 self.poll()
                 due = time.monotonic() + self.interval
+            elif callable(request):
+                request()
             else:
                 self.movement(request)
 

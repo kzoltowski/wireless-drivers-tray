@@ -143,7 +143,43 @@ are not listed. So the user has to drag each icon out of the ^ menu once.
 With only a stable `uID`, places were not kept over restarts (tested). Icons now carry a GUID made
 from the program path and device key. Icons dragged out then stayed over a
 reinstall and two restarts, one after a kill (tested 2026-12-21).
+An icon could be blank after a start: a reading that arrived while the icon was being added freed the
+image that was about to be used (seen on the X3 on 2026-12-24, reproduced, fixed in `_message`).
 `Shell_NotifyIconGetRect` returns 0 for an icon on the taskbar and 1 for one in the ^ menu.
+
+## Mouse settings
+The owner allowed changing settings on 2026-12-24; before that the app only read. Firmware and
+pairing stay off limits. Commands and addresses are in `providers/compx.py`; the facts come from
+OpenMouse (https://github.com/OpenMouse-Project/mouse-protocol, `da38edb`, **AGPL-3.0: do not copy
+its code**), `src/pulsar/index.ts` and `src/drivers/pulsar/pulsar-hid.ts`.
+- Read from the X3 (model 87/103, firmware 3.05): 1000 DPI, one stage, 2000 Hz, lift-off code 2,
+  ripple control on, the rest off. Every value had a correct check byte.
+- The owner changed the settings from the app and saw the same values in Pulsar's web software.
+- Rotation: address 189 = signed degrees, 191 = switch. The X3 held `ff 56 01 54` = -1 degree, on;
+  the owner uses -1. As in OpenMouse's Scyrox/Lamzu notes, a write also turns the switch on.
+- Before every change the old memory is written to log.txt, and afterwards all is read again.
+- Memory in any other form than expected: nothing is written.
+- The Xlite uses the X3's layout unchecked, as the owner asked (same maker, same dongle).
+- ATK F1 and Z1 (PAW3955 sensor), other than Pulsar:
+  - DPI: 6-byte records from address 6912 (DPI minus 1, twice, a flag byte, check byte). The old
+    4-byte records at 12 are leftovers; OpenMouse once showed those (mouse-protocol issue 264).
+  - Lift-off code 1-11 = 0.7-1.7 mm. No CMD_CONTROL around writes.
+  - Straight line correction = 175, movement synchronization = 171, ripple correction = 177.
+  - Sensor sampling rate = 185: 0 Basic, 1 Shard, 2 Shard MAX. OpenMouse says that ATK Hub offers
+    2 only on some models; whether the F1 and Z1 take it is unknown.
+  - The owner tested the F1: everything worked, Shard MAX was accepted too. The owner later reported that all mice seem to work.
+- Long range mode (CompX): command 17 reads it, 16 sets it (length 10, first byte 0/1). Not in the
+  memory, not over the cable. The F1 and the Pulsar X3 answer. OpenMouse knows it for ATK, Attack
+  Shark and Hitscan, not for Pulsar, so it is shown only if the mouse answers command 17.
+- VAXEE E1 (firmware 0059, dongle 3057:2001): DPI, rate, lift-off, tracking mode with Motion Sync.
+  OpenMouse tested the same mouse and dongle. Standard mode must stay at or below 1000 Hz.
+  Known but left out: click latency (05), trajectory (13). No long range command is known.
+- Razer DeathAdder V3 Pro: DPI and rate, tested by OpenMouse on this model. Lift-off from razerctl
+  (https://github.com/h0tc0d3/razerctl, Apache-2.0, facts only), written for this model: the reply
+  `00 00 01 00` = mode 1 (levels), level 0 (Low). OpenMouse reads the third byte as the level, which
+  is wrong here. All three levels were written and read back on the owner's mouse. Its 26-step
+  lift-off/landing mode is left out: Low/Medium/High is enough for the owner. Rotation is refused
+  (status 3). No long range command is known.
 
 ## Waking up
 `movement.py` learns from Windows' raw input which mouse moved, and `poller.py` then reads it. It

@@ -42,8 +42,9 @@ def main():
     config = settings.load_config()
     app = App(config, settings.save_config)
     if args.fake:
-        from .fake import devices
-        app.update(devices())
+        from . import fake
+        app.configurable, app.configure = fake.CONFIGURABLE, fake.configure
+        app.update(fake.devices())
         app.run()
         return
 
@@ -52,7 +53,8 @@ def main():
         settings.save_last(devices)
 
     poller = Poller(providers, changed, config["poll_seconds"], settings.load_last())
-    app.check_now = poller.check_now
+    app.check_now, app.configure = poller.check_now, poller.configure
+    app.configurable = frozenset().union(*(p.configurable for p in providers))
     poller.start()
     movement.watch(poller.moved)
     try:
