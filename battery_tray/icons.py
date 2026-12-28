@@ -18,7 +18,8 @@ BREATH_FRAMES = 24
 BREATH_SECONDS = 3.0
 
 
-# The owner's mice. Pulsar and ATK: measured from product photos. Vaxee: estimated.
+# Letters in the colour of the real mouse. Pulsar and ATK: measured from
+# product photos. Vaxee: estimated.
 LETTERS = {
     "pulsar-xlite": (140, 152, 154),    # "Rock" grey
     "pulsar-x3": (184, 176, 132),       # "Desert"
